@@ -35,4 +35,4 @@ cp .env.example .env
 meltano run tap-openai-ads target-jsonl
 ```
 
-`pytest` mocks the API, so it needs no key. A real run needs a valid API key.
+`tests/test_core.py` mocks the API; `tests/test_standard.py` runs the SDK's standard tap tests against the live API and needs `TAP_OPENAI_ADS_API_KEY` set, as CI does from the repo secret.
