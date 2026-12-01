@@ -42,6 +42,7 @@ test = [
     "pytest>=9.1.1",
     "pytest-github-actions-annotate-failures>=0.4.2",
     "requests-mock>=1.12.1",
+    "singer-sdk[testing]",
 ]
 
 [tool.hatch.version]
@@ -67,9 +68,30 @@ line-length = 100
 [tool.ruff.lint]
 ignore = [
     "COM812",
+    "CPY001",
     "D",
 ]
 select = ["ALL"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["ANN", "S101", "INP001", "PLR2004"]
+
+[tool.tox]
+requires = [
+    "tox>=4.53",
+    "tox-uv>=1.35",
+]
+env_list = [
+    { prefix = "3.", start = 10, stop = 12 },
+]
+
+[tool.tox.env_run_base]
+description = "run tests on Python {env_name}"
+runner = "uv-venv-lock-runner"
+pass_env = [
+    "CI",
+    "GITHUB_*",
+    "TAP_OPENAI_ADS_*",
+]
+dependency_groups = [ "test" ]
+commands = [ [ "pytest", { replace = "posargs", default = [ "tests" ], extend = true } ] ]
