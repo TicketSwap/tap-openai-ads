@@ -74,6 +74,46 @@ class CampaignsStream(OpenAIAdsStream):
         th.Property("updated_at", th.IntegerType),
     ).to_dict()
 
+    @override
+    def get_child_context(self, record: dict, context: Context | None) -> dict:
+        return {"campaign_id": record["id"]}
+
+
+class AdGroupsStream(OpenAIAdsStream):
+    name = "ad_groups"
+    path = "/ad_groups"
+    parent_stream_type = CampaignsStream
+    primary_keys: ClassVar[tuple[str, ...]] = ("id",)
+    replication_key = None
+    schema = th.PropertiesList(
+        th.Property("id", th.StringType, required=True),
+        th.Property("campaign_id", th.StringType, required=True),
+        th.Property("name", th.StringType),
+        th.Property("status", th.StringType),
+        th.Property(
+            "bidding_config",
+            th.ObjectType(
+                th.Property("billing_event_type", th.StringType),
+                th.Property("strategy", th.StringType),
+                th.Property("max_bid_micros", th.IntegerType),
+                th.Property("target_micros", th.IntegerType),
+            ),
+        ),
+        th.Property(
+            "landing_page_configuration",
+            th.ObjectType(th.Property("query_string_template", th.StringType)),
+        ),
+        th.Property("created_at", th.IntegerType),
+        th.Property("updated_at", th.IntegerType),
+    ).to_dict()
+
+    @override
+    def get_url_params(
+        self, context: Context | None, next_page_token: str | None
+    ) -> dict[str, Any]:
+        params = super().get_url_params(context, next_page_token)
+        return {**params, "campaign_id": context["campaign_id"]} if context else params
+
 
 class CampaignInsightsStream(OpenAIAdsStream):
     name = "campaign_insights"
@@ -82,6 +122,7 @@ class CampaignInsightsStream(OpenAIAdsStream):
     replication_key = "readable_time"
     is_sorted = False
     page_size = 2000
+    aggregation_level = "campaign"
     fields: ClassVar[tuple[str, ...]] = (
         "metadata.readable_time",
         "campaign.id",
@@ -118,7 +159,33 @@ class CampaignInsightsStream(OpenAIAdsStream):
         return {
             **super().get_url_params(context, next_page_token),
             "time_granularity": "daily",
-            "aggregation_level": "campaign",
+            "aggregation_level": self.aggregation_level,
             "fields[]": list(self.fields),
             "time_ranges[]": [json.dumps(time_range)],
         }
+
+
+class AdGroupInsightsStream(CampaignInsightsStream):
+    name = "ad_group_insights"
+    primary_keys: ClassVar[tuple[str, ...]] = ("readable_time", "ad_group_id")
+    aggregation_level = "ad_group"
+    fields: ClassVar[tuple[str, ...]] = (
+        "metadata.readable_time",
+        "campaign.id",
+        "ad_group.id",
+        "ad_group.name",
+        "ad_group.impressions",
+        "ad_group.clicks",
+        "ad_group.spend",
+    )
+    schema = th.PropertiesList(
+        th.Property("readable_time", th.DateType, required=True),
+        th.Property("ad_group_id", th.StringType, required=True),
+        th.Property("ad_group_name", th.StringType),
+        th.Property("campaign_id", th.StringType),
+        th.Property("start_time", th.IntegerType),
+        th.Property("end_time", th.IntegerType),
+        th.Property("impressions", th.IntegerType),
+        th.Property("clicks", th.IntegerType),
+        th.Property("spend", th.NumberType),
+    ).to_dict()

@@ -4,7 +4,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from urllib.parse import parse_qs, urlparse
 
-from tap_openai_ads.streams import CampaignInsightsStream
+from tap_openai_ads.streams import AdGroupInsightsStream, CampaignInsightsStream
 from tap_openai_ads.tap import TapOpenAIAds
 
 CONFIG = {"api_key": "test-key", "start_date": "2026-10-01"}
@@ -35,16 +35,37 @@ def _sync(requests_mock, capsys, state: dict | None = None) -> tuple[list[dict],
             "has_more": False,
         },
     )
+    requests_mock.get(
+        f"{BASE}/ad_groups",
+        json={
+            "object": "list",
+            "data": [{"id": "adgrp_1", "name": "Buyer general"}],
+            "has_more": False,
+        },
+    )
     insights = requests_mock.get(
-        f"{BASE}/ad_account/insights",
+        f"{BASE}/ad_account/insights?aggregation_level=campaign",
         [
             {"json": {"data": [_insight("2026-10-21")], "last_id": "page_1", "has_more": True}},
             {"json": {"data": [_insight("2026-10-22")], "last_id": "page_2", "has_more": False}},
         ],
     )
+    ad_group_insight = {
+        **_insight("2026-10-21"),
+        "ad_group_id": "adgrp_1",
+        "ad_group_name": "Buyer general",
+    }
+    requests_mock.get(
+        f"{BASE}/ad_account/insights?aggregation_level=ad_group",
+        json={"data": [ad_group_insight], "has_more": False},
+    )
     TapOpenAIAds(config=CONFIG, state=state).sync_all()
     messages = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
     return messages, insights.request_history
+
+
+def _records(messages: list[dict], stream: str) -> list[dict]:
+    return [m["record"] for m in messages if m.get("stream") == stream and "record" in m]
 
 
 def _query(request) -> dict[str, list[str]]:
@@ -93,3 +114,25 @@ def test_bookmark_rewinds_by_lookback(requests_mock, capsys):
     _, requests = _sync(requests_mock, capsys, state)
     since = json.loads(_query(requests[0])["time_ranges[]"][0])["since"]
     assert since == "2026-11-13"
+
+
+def test_ad_groups_carry_their_campaign(requests_mock, capsys):
+    messages, _ = _sync(requests_mock, capsys)
+    assert _records(messages, "ad_groups") == [
+        {"id": "adgrp_1", "name": "Buyer general", "campaign_id": "cmpn_1"}
+    ]
+    ad_groups_request = next(r for r in requests_mock.request_history if r.path == "/v1/ad_groups")
+    assert _query(ad_groups_request)["campaign_id"] == ["cmpn_1"]
+
+    [record] = _records(messages, "ad_group_insights")
+    assert (record["ad_group_id"], record["campaign_id"], record["spend"]) == (
+        "adgrp_1",
+        "cmpn_1",
+        18.42,
+    )
+    ad_group_request = next(
+        r
+        for r in requests_mock.request_history
+        if _query(r).get("aggregation_level") == ["ad_group"]
+    )
+    assert _query(ad_group_request)["fields[]"] == list(AdGroupInsightsStream.fields)

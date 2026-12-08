@@ -7,9 +7,12 @@ dbt models in `data-transformations`.
 | Stream | Endpoint | Replication |
 |---|---|---|
 | `campaigns` | `GET /v1/campaigns` | Full table |
+| `ad_groups` | `GET /v1/ad_groups` per campaign | Full table |
 | `campaign_insights` | `GET /v1/ad_account/insights`, daily, campaign level | Incremental on `readable_time` |
+| `ad_group_insights` | `GET /v1/ad_account/insights`, daily, ad group level | Incremental on `readable_time` |
 
 Stream and field names match the dbt `source('openai_ads', ...)` tables, so don't rename them.
+Ad groups carry no campaign id in the API, so the tap adds `campaign_id` from the campaign it lists them under.
 Each run re-pulls `lookback_days` before the bookmark, because OpenAI revises spend after the
 fact, and stops at yesterday. Dates are in the ad account's timezone. Spend is in the account
 currency, in major units. Delivery reporting keeps 365 days.
