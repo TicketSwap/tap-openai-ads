@@ -45,7 +45,9 @@ class TapOpenAIAds(Tap):
     def discover_streams(self) -> list[streams.OpenAIAdsStream]:
         return [
             streams.CampaignsStream(self),
+            streams.AdGroupsStream(self),
             streams.CampaignInsightsStream(self),
+            streams.AdGroupInsightsStream(self),
         ]
 
 
